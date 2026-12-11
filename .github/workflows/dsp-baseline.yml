@@ -1,0 +1,22 @@
+name: AT03 DSP baseline audit
+on:
+  push:
+    paths:
+      - ".run-dsp-baseline"
+permissions:
+  contents: read
+jobs:
+  dsp-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure DSP tests
+        shell: pwsh
+        run: |
+          $source = Get-ChildItem -Path source-extracted -Filter CMakeLists.txt -Recurse | Select-Object -First 1
+          if (-not $source) { throw "Extracted CMakeLists.txt not found" }
+          cmake -S $source.Directory.FullName -B build -A x64 -DAT007_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build DSP test executables
+        run: cmake --build build --config Release --parallel 2 --target AutoTune007Tests AutoTune007AudioTests AutoTune007RealtimeTests AutoTune007PresetTests AutoTune007InterpolationTests AutoTune007PsolaPitchShiftTests AutoTune007NoteTransitionTests
+      - name: Run DSP regression suite
+        run: ctest --test-dir build -C Release --output-on-failure
