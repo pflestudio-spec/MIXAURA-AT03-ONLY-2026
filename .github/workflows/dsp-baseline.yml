@@ -17,6 +17,22 @@ jobs:
           if (-not $source) { throw "Extracted CMakeLists.txt not found" }
           cmake -S $source.Directory.FullName -B build -A x64 -DAT007_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
       - name: Build DSP test executables
-        run: cmake --build build --config Release --parallel 2 --target AutoTune007Tests AutoTune007AudioTests AutoTune007RealtimeTests AutoTune007PresetTests AutoTune007InterpolationTests AutoTune007PsolaPitchShiftTests AutoTune007NoteTransitionTests
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel 2 --target AutoTune007Tests AutoTune007AudioTests AutoTune007RealtimeTests AutoTune007PresetTests AutoTune007InterpolationTests AutoTune007PsolaPitchShiftTests AutoTune007NoteTransitionTests 2>&1 | Tee-Object -FilePath dsp-build-log.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run DSP regression suite
-        run: ctest --test-dir build -C Release --output-on-failure
+        if: success()
+        shell: pwsh
+        run: |
+          ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath dsp-test-log.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload DSP diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: at03-dsp-diagnostics
+          path: |
+            dsp-build-log.txt
+            dsp-test-log.txt
+          if-no-files-found: ignore
