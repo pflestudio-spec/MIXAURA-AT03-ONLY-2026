@@ -43,5 +43,5 @@ jobs:
             dsp-build-log.txt
             dsp-test-log.txt
             vst3-build-log.txt
-            test_audio/**
+            build/test_audio/**
           if-no-files-found: ignore
