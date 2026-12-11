@@ -1,0 +1,25 @@
+name: Package MIX AURA AT 03 source
+on:
+  push:
+    paths:
+      - ".source-package-trigger"
+permissions:
+  contents: read
+  actions: write
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package complete source
+        shell: pwsh
+        run: |
+          $root = Get-ChildItem "source-extracted" -Directory | Select-Object -First 1
+          if (-not $root) { throw "Extracted source folder not found" }
+          Compress-Archive -Path $root.FullName -DestinationPath "$env:GITHUB_WORKSPACE/MIX-AURA-AT-03-FONTE-ATUALIZADO.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MIX-AURA-AT-03-FONTE-ATUALIZADO
+          path: MIX-AURA-AT-03-FONTE-ATUALIZADO.zip
+          if-no-files-found: error
+          retention-days: 30
