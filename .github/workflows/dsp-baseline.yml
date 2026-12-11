@@ -19,7 +19,7 @@ jobs:
       - name: Build DSP test executables
         shell: pwsh
         run: |
-          cmake --build build --config Release --parallel 2 --target AutoTune007Tests AutoTune007AudioTests AutoTune007RealtimeTests AutoTune007PresetTests AutoTune007InterpolationTests AutoTune007PsolaPitchShiftTests AutoTune007NoteTransitionTests 2>&1 | Tee-Object -FilePath dsp-build-log.txt
+          cmake --build build --config Release --parallel 2 --target AutoTune007Tests AutoTune007AudioTests AutoTune007RealtimeTests AutoTune007PresetTests AutoTune007InterpolationTests AutoTune007PsolaPitchShiftTests AutoTune007NoteTransitionTests AutoTune007AudioFileRenderer 2>&1 | Tee-Object -FilePath dsp-build-log.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build the actual VST3 target
         if: always()
@@ -32,7 +32,7 @@ jobs:
         if: success()
         shell: pwsh
         run: |
-          ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath dsp-test-log.txt
+          ctest --test-dir build -C Release --verbose 2>&1 | Tee-Object -FilePath dsp-test-log.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload DSP diagnostics
         if: always()
