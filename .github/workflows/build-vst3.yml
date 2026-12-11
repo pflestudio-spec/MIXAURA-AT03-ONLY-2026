@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'MIX_AURA_AT03_RESTAURADO_AUTO_KEY_ESTAVEL_2026-12-11.zip'
+      - 'source-extracted/**'
       - '.github/workflows/build-vst3.yml'
 
 permissions:
@@ -19,14 +19,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract source archive
+      - name: Locate extracted source
         shell: pwsh
         run: |
-          $archive = Get-ChildItem -File -Filter '*.zip' | Where-Object { $_.Name -like 'MIX_AURA_AT03_RESTAURADO_AUTO_KEY_ESTAVEL_*' } | Select-Object -First 1
-          if (-not $archive) { throw 'Source ZIP not found in repository root.' }
-          Expand-Archive -LiteralPath $archive.FullName -DestinationPath source -Force
-          $cmake = Get-ChildItem -Path source -Filter CMakeLists.txt -Recurse | Select-Object -First 1
-          if (-not $cmake) { throw 'CMakeLists.txt not found inside source ZIP.' }
+          $cmake = Get-ChildItem -Path source-extracted -Filter CMakeLists.txt -Recurse | Select-Object -First 1
+          if (-not $cmake) { throw 'Extracted source CMakeLists.txt not found.' }
           "SOURCE_DIR=$($cmake.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Configure x64 Release
