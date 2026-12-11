@@ -6,6 +6,7 @@
 
 namespace
 {
+constexpr double kPi = 3.14159265358979323846;
 struct Result { double frequency = 0.0, rmsRatio = 0.0, minimumWindowRatio = 1.0; float peak = 0.0f; };
 
 Result render (double sampleRate, float inputHz, float ratio)
@@ -21,9 +22,9 @@ Result render (double sampleRate, float inputHz, float ratio)
     {
         const double t = i / sampleRate;
         // A voiced-like harmonic signal is more revealing than a pure sine.
-        const float x = 0.42f * (float) std::sin (2.0 * M_PI * inputHz * t)
-                      + 0.12f * (float) std::sin (4.0 * M_PI * inputHz * t + 0.31)
-                      + 0.045f * (float) std::sin (6.0 * M_PI * inputHz * t + 0.73);
+        const float x = 0.42f * (float) std::sin (2.0 * kPi * inputHz * t)
+                      + 0.12f * (float) std::sin (4.0 * kPi * inputHz * t + 0.31)
+                      + 0.045f * (float) std::sin (6.0 * kPi * inputHz * t + 0.73);
         const float y = shifter.processSample (x, period, ratio, 1.0f, true);
         output[(size_t) i] = y;
         if (i > (int) sampleRate / 2)
@@ -55,9 +56,9 @@ Result render (double sampleRate, float inputHz, float ratio)
         for (int i = pos; i < pos + window; ++i)
         {
             const double t = i / sampleRate;
-            const double x = 0.42 * std::sin (2.0 * M_PI * inputHz * t)
-                           + 0.12 * std::sin (4.0 * M_PI * inputHz * t + 0.31)
-                           + 0.045 * std::sin (6.0 * M_PI * inputHz * t + 0.73);
+            const double x = 0.42 * std::sin (2.0 * kPi * inputHz * t)
+                           + 0.12 * std::sin (4.0 * kPi * inputHz * t + 0.31)
+                           + 0.045 * std::sin (6.0 * kPi * inputHz * t + 0.73);
             in += x * x;
             out += (double) output[(size_t) i] * output[(size_t) i];
         }
