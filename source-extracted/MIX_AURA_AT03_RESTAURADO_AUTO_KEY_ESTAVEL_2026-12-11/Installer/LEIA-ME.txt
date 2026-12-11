@@ -1,0 +1,36 @@
+MIX AURA AT 03 - Instalacao (Windows 10/11, 64 bits)
+
+Conteudo desta pasta:
+  VST3\MIX AURA AT 03.vst3          -> o plugin
+  Standalone\MIX AURA AT 03.exe     -> versao de teste (abre sem DAW)
+  INSTALAR.bat                        -> copia o plugin para a pasta VST3 do Windows
+  LICENSES.md                          -> avisos de licencas e dependencias
+
+Instalacao automatica:
+  1. Clique com o botao direito em INSTALAR.bat > Executar como administrador.
+
+Instalacao manual:
+  1. Copie a pasta "MIX AURA AT 03.vst3" para C:\Program Files\Common Files\VST3\
+
+No FL Studio:
+  1. Options > Manage plugins > Find plugins (ou "Find more plugins").
+  2. Procure "MIX AURA AT 03" e marque a estrela para favoritar.
+  3. Insira no slot do Mixer da faixa de voz.
+
+Teste rapido sem DAW:
+  Abra Standalone\MIX AURA AT 03.exe, clique em Options para escolher
+  entrada/saida de audio e cante com fones de ouvido.
+
+Dicas: Retune 20-50 ms e Humanize 20-40% para voz natural; Retune 0 ms para correcao rapida.
+Latencia fixa aproximada: 41 ms em 44,1/48/96 kHz; o FL Studio compensa na reproducao.
+
+
+Ativação da licença:
+  1. Abra o plugin no FL Studio.
+  2. Informe a chave individual recebida após a compra.
+  3. A licença é ativada pela Faaze e vinculada a este computador.
+  4. Uma lease Ed25519 assinada é guardada com DPAPI e pode funcionar offline por até 30 dias.
+  5. Para liberar uma ativação, clique com o botão direito no indicador de status
+     do plugin e escolha "Desativar licença neste computador".
+
+Não há chave privada ou credencial administrativa da Faaze dentro do VST3.

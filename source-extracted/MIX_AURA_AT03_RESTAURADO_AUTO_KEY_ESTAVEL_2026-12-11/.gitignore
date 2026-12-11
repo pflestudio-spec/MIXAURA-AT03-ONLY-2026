@@ -1,0 +1,14 @@
+/build/
+/cmake-build-*/
+/.pytest_cache/
+__pycache__/
+*.py[cod]
+/test_audio/
+/tests/results/
+/pluginval/
+/pluginval-logs/
+/ci-logs/
+/pluginval.zip
+/AUTO_FIX_SUGGESTIONS.md
+/MIXAURA-AT-2001-Win64.zip
+/MIXAURA AT 2001/

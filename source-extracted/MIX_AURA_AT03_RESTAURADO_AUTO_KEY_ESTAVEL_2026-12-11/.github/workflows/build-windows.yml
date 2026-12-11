@@ -1,0 +1,212 @@
+name: MIX AURA AT 03 — Windows VST3 CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+# Keep the newest branch revision as the one receiving full Windows CI resources.
+# This prevents every intermediate push from compiling the same large JUCE project.
+concurrency:
+  group: mixaura-at-03-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build, DSP, real-time and VST3 validation
+    runs-on: windows-2022
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python for static integration checks and reports
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Prepare CI log directory
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force ci-logs | Out-Null
+
+      - name: Cache JUCE FetchContent sources
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: windows-2022-cmake-deps-${{ hashFiles('CMakeLists.txt') }}
+          restore-keys: |
+            windows-2022-cmake-deps-
+
+      - name: Configure x64 Release build with Visual Studio 2022
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $root = $env:VCPKG_INSTALLATION_ROOT
+          if ([string]::IsNullOrWhiteSpace($root)) { $root = "C:\vcpkg" }
+          $toolchain = Join-Path $root "scripts/buildsystems/vcpkg.cmake"
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DVCPKG_TARGET_TRIPLET=x64-windows-static `
+            -DAT007_BUILD_TESTS=ON 2>&1 | Tee-Object -FilePath ci-logs/configure.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { exit $code }
+
+      - name: Build VST3, Standalone and test executables
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          cmake --build build --config Release --parallel 2 2>&1 | Tee-Object -FilePath ci-logs/build.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { exit $code }
+
+      - name: Run DSP, click/dropout, real-time and preset tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          ctest --test-dir build -C Release --output-on-failure --timeout 180 --output-junit ci-logs/ctest-junit.xml 2>&1 | Tee-Object -FilePath ci-logs/ctest.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { exit $code }
+
+      - name: Download licensed real singing voices (Vocadito, CC BY 4.0)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          try {
+            Invoke-WebRequest "https://zenodo.org/records/5578807/files/vocadito.zip?download=1" -OutFile vocadito.zip -TimeoutSec 180
+            Expand-Archive vocadito.zip -DestinationPath vocadito -Force
+            $voice = Get-ChildItem vocadito -Recurse -Filter *.wav | Sort-Object Length -Descending | Select-Object -First 1
+            if ($null -eq $voice) { throw "No real-vocal WAV found in the Vocadito CC BY 4.0 dataset." }
+            "available" | Set-Content -Encoding ascii ci-logs/real-vocal-fixture-status.txt
+            "Selected real-vocal fixture: $($voice.FullName)" | Tee-Object -FilePath ci-logs/real-vocal-source.txt
+            "Vocadito source: https://zenodo.org/records/5578807 (CC BY 4.0)" | Add-Content ci-logs/real-vocal-source.txt
+          }
+          catch {
+            "unavailable" | Set-Content -Encoding ascii ci-logs/real-vocal-fixture-status.txt
+            "Real-vocal dataset could not be fetched in this run: $($_.Exception.Message)" | Tee-Object -FilePath ci-logs/real-vocal-source.txt
+            Write-Warning "Skipping only the fresh real-vocal render; synthetic DSP regression and pluginval remain mandatory."
+          }
+
+      - name: Render and test the real human vocal through Auto-Tune
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $fixture = Get-Content ci-logs/real-vocal-fixture-status.txt -Raw
+          if ($fixture.Trim() -ne "available") {
+            "SKIPPED: Vocadito download unavailable; see ci-logs/real-vocal-source.txt. A previous successful CI run rendered and checked a real vocal fixture." | Tee-Object -FilePath ci-logs/real-vocal-render.log
+            exit 0
+          }
+          $voice = Get-ChildItem vocadito -Recurse -Filter *.wav | Sort-Object Length -Descending | Select-Object -First 1
+          $renderer = "build/Release/AutoTune007AudioFileRenderer.exe"
+          if (!(Test-Path $renderer)) { throw "Audio renderer executable missing: $renderer" }
+          New-Item -ItemType Directory -Force test_audio/real_voice | Out-Null
+          & $renderer $voice.FullName "test_audio/real_voice" 2>&1 | Tee-Object -FilePath ci-logs/real-vocal-render.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --disable-pip-version-check pytest
+          $env:MIXAURA_SOURCE_WAV = $voice.FullName
+          $env:MIXAURA_OUTPUT_DIR = "test_audio/real_voice"
+          python -m pytest -q tests/test_rendered_audio.py 2>&1 | Tee-Object -FilePath ci-logs/real-vocal-quality.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate compiled VST3 with pluginval (strictness 5)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip" -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval -Force
+          $validator = Get-ChildItem -Path pluginval -Recurse -Filter pluginval.exe | Select-Object -First 1
+          if ($null -eq $validator) { throw "pluginval.exe was not found in the downloaded archive." }
+          $plugin = "build/AutoTune007_artefacts/Release/VST3/MIX AURA AT 03.vst3"
+          if (!(Test-Path $plugin)) { throw "Expected VST3 bundle not found: $plugin" }
+          & $validator.FullName --strictness-level 5 --validate-in-process --output-dir pluginval-logs --validate $plugin 2>&1 | Tee-Object -FilePath ci-logs/pluginval.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { exit $code }
+
+      - name: Assemble Windows x64 delivery ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vst3 = "build/AutoTune007_artefacts/Release/VST3/MIX AURA AT 03.vst3"
+          $standalone = "build/AutoTune007_artefacts/Release/Standalone/MIX AURA AT 03.exe"
+          if (!(Test-Path $vst3)) { throw "VST3 output missing: $vst3" }
+          if (!(Test-Path $standalone)) { throw "Standalone output missing: $standalone" }
+          $pkg = "MIX AURA AT 03"
+          New-Item -ItemType Directory -Force "$pkg/VST3", "$pkg/Standalone" | Out-Null
+          Copy-Item -Recurse $vst3 "$pkg/VST3/"
+          Copy-Item $standalone "$pkg/Standalone/"
+          Copy-Item "Installer/INSTALAR.bat", "Installer/LEIA-ME.txt", "MANUAL.md", "PRESETS_VOCAIS.md", "LICENSES.md" $pkg
+          $vcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
+          if ([string]::IsNullOrWhiteSpace($vcpkgRoot)) { $vcpkgRoot = "C:\vcpkg" }
+          $zipPath = "MIX-AURA-AT-03-Win64.zip"
+          Compress-Archive -Path $pkg -DestinationPath $zipPath -Force
+          $zipHash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$zipHash  $zipPath" | Set-Content -Encoding ascii "$zipPath.sha256"
+
+      - name: Generate deterministic failure analysis and correction suggestions
+        if: always()
+        shell: pwsh
+        run: |
+          python scripts/suggest_ci_fixes.py --logs-dir ci-logs --output AUTO_FIX_SUGGESTIONS.md | Tee-Object -FilePath ci-logs/diagnostics.log
+          Get-Content AUTO_FIX_SUGGESTIONS.md | Add-Content $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload build, test, pluginval and diagnostic artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mix-aura-at-03-win64-ci-${{ github.run_number }}
+          path: |
+            MIX-AURA-AT-03-Win64.zip
+            MIX-AURA-AT-03-Win64.zip.sha256
+            AUTO_FIX_SUGGESTIONS.md
+            ci-logs/
+            pluginval-logs/
+          if-no-files-found: warn
+          retention-days: 21
+
+      - name: Comment failure analysis on the pull request
+        if: failure() && github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- mix-aura-ci-diagnostics -->';
+            const report = fs.existsSync('AUTO_FIX_SUGGESTIONS.md')
+              ? fs.readFileSync('AUTO_FIX_SUGGESTIONS.md', 'utf8')
+              : 'The CI job failed before the diagnostic report could be generated. Inspect the workflow logs.';
+            const body = `${marker}\n## Mix Aura CI — falha detectada\n\n${report}\n\nO relatório sugere verificações; não altera o DSP nem faz commit automático. Revise os logs completos e valide qualquer correção com os testes.`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const { data: comments } = await github.rest.issues.listComments({ owner, repo, issue_number, per_page: 100 });
+            const previous = comments.find(c => c.user?.type === 'Bot' && c.body?.includes(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+  publish-release:
+    name: Publish tagged Windows release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download tested Windows package
+        uses: actions/download-artifact@v4
+        with:
+          name: mix-aura-at-03-win64-ci-${{ github.run_number }}
+          path: release-assets
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/MIX-AURA-AT-03-Win64.zip
+          generate_release_notes: true
