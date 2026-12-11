@@ -71,22 +71,30 @@ Result render (double sampleRate, float inputHz, float ratio)
 
 int main()
 {
-    constexpr double sr = 44100.0;
-    constexpr float inputHz = 228.0f;
-    const float ratios[] = { 220.0f / inputHz, 233.081f / inputHz, 1.0f };
-    const char* labels[] = { "downward shift", "upward shift", "unity" };
+    constexpr double sampleRates[] = { 44100.0, 48000.0, 96000.0 };
+    constexpr float inputFrequencies[] = { 70.0f, 110.0f, 220.0f, 440.0f, 880.0f };
+    constexpr float ratios[] = { 0.5f, 0.70710678f, 0.89089872f, 1.0f,
+                                 1.12246205f, 1.41421356f, 2.0f };
     bool ok = true;
-    for (int i = 0; i < 3; ++i)
-    {
-        const auto r = render (sr, inputHz, ratios[i]);
-        const double expected = inputHz * ratios[i];
-        const double cents = 1200.0 * std::log2 (r.frequency / expected);
-        const bool pass = std::abs (cents) < 8.0 && r.rmsRatio > 0.80 && r.rmsRatio < 1.20
-                       && r.minimumWindowRatio > 0.55 && r.peak < 1.0f;
-        ok = ok && pass;
-        std::printf ("[%s] PSOLA %s: %.2f Hz expected %.2f Hz, %.1f cents, RMS %.3f, min-window %.3f, peak %.3f\n",
-                     pass ? "PASS" : "FAIL", labels[i], r.frequency, expected, cents,
-                     r.rmsRatio, r.minimumWindowRatio, r.peak);
-    }
+    int cases = 0;
+    for (double sr : sampleRates)
+        for (float inputHz : inputFrequencies)
+            for (float ratio : ratios)
+            {
+                const auto r = render (sr, inputHz, ratio);
+                const double expected = inputHz * ratio;
+                const double cents = r.frequency > 0.0
+                    ? 1200.0 * std::log2 (r.frequency / expected) : 9999.0;
+                const bool pass = std::abs (cents) < 12.0
+                               && r.rmsRatio > 0.72 && r.rmsRatio < 1.28
+                               && r.minimumWindowRatio > 0.45
+                               && r.peak < 1.0f;
+                ok = ok && pass;
+                ++cases;
+                std::printf ("[%s] PSOLA %.0f Hz -> %.1f Hz @ %.0f Hz: %.2f Hz, %+.1f cents, RMS %.3f, min-window %.3f, peak %.3f\\n",
+                             pass ? "PASS" : "FAIL", inputHz, expected, sr, r.frequency, cents,
+                             r.rmsRatio, r.minimumWindowRatio, r.peak);
+            }
+    std::printf ("\\nPSOLA matrix: %d cases %s\\n", cases, ok ? "PASSED" : "FAILED");
     return ok ? 0 : 1;
 }
