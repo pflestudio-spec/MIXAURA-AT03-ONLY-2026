@@ -1,0 +1,57 @@
+name: Build MIX AURA AT 03 VST3
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'MIX_AURA_AT03_RESTAURADO_AUTO_KEY_ESTAVEL_2026-12-11.zip'
+      - '.github/workflows/build-vst3.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract source archive
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem -File -Filter '*.zip' | Where-Object { $_.Name -like 'MIX_AURA_AT03_RESTAURADO_AUTO_KEY_ESTAVEL_*' } | Select-Object -First 1
+          if (-not $archive) { throw 'Source ZIP not found in repository root.' }
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath source -Force
+          $cmake = Get-ChildItem -Path source -Filter CMakeLists.txt -Recurse | Select-Object -First 1
+          if (-not $cmake) { throw 'CMakeLists.txt not found inside source ZIP.' }
+          "SOURCE_DIR=$($cmake.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Configure x64 Release
+        shell: pwsh
+        run: cmake -S "$env:SOURCE_DIR" -B build -A x64 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3
+        shell: pwsh
+        run: cmake --build build --config Release --parallel
+
+      - name: Collect VST3
+        shell: pwsh
+        run: |
+          $plugins = Get-ChildItem -Path build -Directory -Filter '*.vst3' -Recurse
+          if (-not $plugins) { throw 'Build completed but no .vst3 bundle was found.' }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          foreach ($plugin in $plugins) {
+            $destination = Join-Path dist $plugin.Name
+            Copy-Item -LiteralPath $plugin.FullName -Destination $destination -Recurse -Force
+          }
+          Compress-Archive -Path dist\* -DestinationPath MIX-AURA-AT03-VST3-Windows.zip -Force
+
+      - name: Upload VST3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MIX-AURA-AT03-VST3-Windows
+          path: MIX-AURA-AT03-VST3-Windows.zip
+          if-no-files-found: error
+          retention-days: 14
