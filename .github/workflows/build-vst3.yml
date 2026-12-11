@@ -1,3 +1,4 @@
+# Automated Windows x64 VST3 build for the source ZIP in the repository root.
 name: Build MIX AURA AT 03 VST3
 
 on:
